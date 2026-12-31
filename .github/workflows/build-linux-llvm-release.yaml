@@ -1,0 +1,109 @@
+name: Build LLVM for Linux (Release)
+
+on:
+  workflow_dispatch:
+    inputs:
+      llvm_branch:
+        description: 'LLVM branch to build'
+        required: false
+        default: 'main'
+        type: string
+      release_tag:
+        description: 'Release tag (e.g., v1.0.0)'
+        required: true
+        type: string
+
+jobs:
+  build-linux-llvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+
+    steps:
+    - name: Checkout LLVM
+      uses: actions/checkout@v4
+      with:
+        repository: xfawa543/xfawa-llvm-project
+        ref: ${{ github.event.inputs.llvm_branch || 'main' }}
+        path: llvm-src
+        fetch-depth: 1
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential cmake ninja-build
+
+    - name: Configure LLVM
+      run: |
+        mkdir -p llvm-build
+        cd llvm-build
+        cmake ../llvm-src/llvm \
+          -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=../install \
+          -DLLVM_TARGETS_TO_BUILD="X86" \
+          -DLLVM_ENABLE_PROJECTS="" \
+          -DBUILD_SHARED_LIBS=OFF \
+          -DLLVM_BUILD_LLVM_DYLIB=OFF \
+          -DLLVM_LINK_LLVM_DYLIB=OFF \
+          -DLLVM_ENABLE_ASSERTIONS=OFF \
+          -DLLVM_INCLUDE_TESTS=OFF \
+          -DLLVM_INCLUDE_DOCS=OFF \
+          -DLLVM_INCLUDE_BENCHMARKS=OFF \
+          -DLLVM_ENABLE_ZLIB=OFF \
+          -DLLVM_ENABLE_ZSTD=OFF \
+          -DLLVM_ENABLE_TERMINFO=OFF \
+          -DLLVM_ENABLE_LIBXML2=OFF
+
+    - name: Build LLVM
+      run: |
+        cd llvm-build
+        ninja -j$(nproc) \
+          LLVMSupport \
+          LLVMCore \
+          LLVMX86Info \
+          LLVMX86AsmParser \
+          LLVMX86CodeGen \
+          LLVMAnalysis \
+          LLVMPasses \
+          LLVMTransformUtils \
+          LLVMScalarOpts
+
+    - name: Install LLVM
+      run: |
+        cd llvm-build
+        ninja install
+
+    - name: Package LLVM
+      run: |
+        cd install
+        tar -czf ../llvm-linux-x64.tar.gz .
+        cd ..
+        ls -lh llvm-linux-x64.tar.gz
+
+    - name: Create Release
+      uses: actions/create-release@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ github.event.inputs.release_tag }}
+        release_name: LLVM Linux x64 ${{ github.event.inputs.release_tag }}
+        draft: false
+        prerelease: false
+
+    - name: Upload Release Asset
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ steps.create_release.outputs.upload_url }}
+        asset_path: ./llvm-linux-x64.tar.gz
+        asset_name: llvm-linux-x64.tar.gz
+        asset_content_type: application/gzip
+
+    - name: Build Summary
+      run: |
+        echo "## LLVM Build Complete" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "- **Branch**: ${{ github.event.inputs.llvm_branch }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **Release**: ${{ github.event.inputs.release_tag }}" >> $GITHUB_STEP_SUMMARY
+        echo "- **Size**: $(du -sh llvm-linux-x64.tar.gz | cut -f1)" >> $GITHUB_STEP_SUMMARY
