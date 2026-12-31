@@ -13,6 +13,9 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: write
+
 jobs:
   build-linux-llvm:
     runs-on: ubuntu-24.04
@@ -52,9 +55,7 @@ jobs:
           -DLLVM_ENABLE_ZLIB=OFF \
           -DLLVM_ENABLE_ZSTD=OFF \
           -DLLVM_ENABLE_TERMINFO=OFF \
-          -DLLVM_ENABLE_LIBXML2=OFF \
-          -DLLVM_ENABLE_LLD=OFF \
-          -DLLVM_INCLUDE_LLD=OFF
+          -DLLVM_ENABLE_LIBXML2=OFF
 
     - name: Build LLVM
       run: |
@@ -81,6 +82,13 @@ jobs:
         tar -czf ../llvm-linux-x64.tar.gz .
         cd ..
         ls -lh llvm-linux-x64.tar.gz
+
+    - name: Upload LLVM artifact (backup)
+      uses: actions/upload-artifact@v4
+      with:
+        name: llvm-linux-x64
+        path: llvm-linux-x64.tar.gz
+        retention-days: 30
 
     - name: Create Release
       uses: actions/create-release@v1
