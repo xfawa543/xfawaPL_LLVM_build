@@ -1,0 +1,40 @@
+name: Upload existing artifact to release
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: 'Actions artifact ID to download'
+        required: true
+        type: string
+      release_tag:
+        description: 'Release tag to create'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Download artifact from Actions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+            -o artifact.zip \
+            "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/${{ github.event.inputs.artifact_id }}/zip"
+          unzip -q artifact.zip -d artifact
+          ls -lh artifact
+
+      - name: Create release + upload tar.gz
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.event.inputs.release_tag }}" \
+            --title "LLVM Linux x64 + lld (${{ github.event.inputs.release_tag }})" \
+            --notes "Pre-built LLVM with lld ELF support for in-process linking. Includes liblldELF.a, liblldCommon.a, libLLVMOption.a, libLLVMLTO.a and all required LLVM static libraries." \
+            "artifact/llvm-linux-x64-lld.tar.gz"
