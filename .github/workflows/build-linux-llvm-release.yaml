@@ -45,7 +45,6 @@ jobs:
           -DCMAKE_INSTALL_PREFIX=../install \
           -DLLVM_TARGETS_TO_BUILD="X86" \
           -DLLVM_ENABLE_PROJECTS="lld" \
-          -DLLVM_ENABLE_LLD=ON \
           -DBUILD_SHARED_LIBS=OFF \
           -DLLVM_BUILD_LLVM_DYLIB=OFF \
           -DLLVM_LINK_LLVM_DYLIB=OFF \
