@@ -9,7 +9,7 @@ on:
         default: 'main'
         type: string
       release_tag:
-        description: 'Release tag (e.g., v1.0.0)'
+        description: 'Release tag (e.g., v1.1.0-linux)'
         required: true
         type: string
 
@@ -35,7 +35,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y build-essential cmake ninja-build
 
-    - name: Configure LLVM
+    - name: Configure LLVM (with lld for in-process ELF linking)
       run: |
         mkdir -p llvm-build
         cd llvm-build
@@ -44,7 +44,8 @@ jobs:
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_INSTALL_PREFIX=../install \
           -DLLVM_TARGETS_TO_BUILD="X86" \
-          -DLLVM_ENABLE_PROJECTS="" \
+          -DLLVM_ENABLE_PROJECTS="lld" \
+          -DLLVM_ENABLE_LLD=ON \
           -DBUILD_SHARED_LIBS=OFF \
           -DLLVM_BUILD_LLVM_DYLIB=OFF \
           -DLLVM_LINK_LLVM_DYLIB=OFF \
@@ -57,7 +58,7 @@ jobs:
           -DLLVM_ENABLE_TERMINFO=OFF \
           -DLLVM_ENABLE_LIBXML2=OFF
 
-    - name: Build LLVM
+    - name: Build LLVM + lld libraries
       run: |
         cd llvm-build
         ninja -j$(nproc) \
@@ -69,7 +70,9 @@ jobs:
           LLVMAnalysis \
           LLVMPasses \
           LLVMTransformUtils \
-          LLVMScalarOpts
+          LLVMScalarOpts \
+          lldELF \
+          lldCommon
 
     - name: Install LLVM
       run: |
@@ -79,41 +82,32 @@ jobs:
     - name: Package LLVM
       run: |
         cd install
-        tar -czf ../llvm-linux-x64.tar.gz .
+        tar -czf ../llvm-linux-x64-lld.tar.gz .
         cd ..
-        ls -lh llvm-linux-x64.tar.gz
+        ls -lh llvm-linux-x64-lld.tar.gz
 
     - name: Upload LLVM artifact (backup)
       uses: actions/upload-artifact@v4
       with:
-        name: llvm-linux-x64
-        path: llvm-linux-x64.tar.gz
+        name: llvm-linux-x64-lld
+        path: llvm-linux-x64-lld.tar.gz
         retention-days: 30
 
     - name: Create Release
-      uses: actions/create-release@v1
+      run: |
+        gh release create "${{ github.event.inputs.release_tag }}" \
+          --title "LLVM Linux x64 + lld ${{ github.event.inputs.release_tag }}" \
+          --notes "Pre-built LLVM with lld ELF support for in-process linking." \
+          llvm-linux-x64-lld.tar.gz
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: ${{ github.event.inputs.release_tag }}
-        release_name: LLVM Linux x64 ${{ github.event.inputs.release_tag }}
-        draft: false
-        prerelease: false
-
-    - name: Upload Release Asset
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: ./llvm-linux-x64.tar.gz
-        asset_name: llvm-linux-x64.tar.gz
-        asset_content_type: application/gzip
 
     - name: Build Summary
       run: |
-        echo "## LLVM Build Complete" >> $GITHUB_STEP_SUMMARY
+        echo "## LLVM Build Complete (with lld)" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "- **Branch**: ${{ github.event.inputs.llvm_branch }}" >> $GITHUB_STEP_SUMMARY
         echo "- **Release**: ${{ github.event.inputs.release_tag }}" >> $GITHUB_STEP_SUMMARY
-        echo "- **Size**: $(du -sh llvm-linux-x64.tar.gz | cut -f1)" >> $GITHUB_STEP_SUMMARY
+        echo "- **Projects**: llvm + lld" >> $GITHUB_STEP_SUMMARY
+        echo "- **Size**: $(du -sh llvm-linux-x64-lld.tar.gz | cut -f1)" >> $GITHUB_STEP_SUMMARY
+        echo "- **Key libs**: libLLVMCore.a libLLVMSupport.a liblldELF.a liblldCommon.a" >> $GITHUB_STEP_SUMMARY
