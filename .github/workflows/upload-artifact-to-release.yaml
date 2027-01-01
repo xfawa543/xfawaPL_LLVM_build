@@ -34,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ github.event.inputs.release_tag }}" \
+          gh release create "${{ github.event.inputs.release_tag }}" -R "${{ github.repository }}" \
             --title "LLVM Linux x64 + lld (${{ github.event.inputs.release_tag }})" \
             --notes "Pre-built LLVM with lld ELF support for in-process linking. Includes liblldELF.a, liblldCommon.a, libLLVMOption.a, libLLVMLTO.a and all required LLVM static libraries." \
             "artifact/llvm-linux-x64-lld.tar.gz"
