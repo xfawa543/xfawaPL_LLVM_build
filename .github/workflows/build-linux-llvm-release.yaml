@@ -1,3 +1,91 @@
+name: Build LLVM for Linux (Release)
+
+on:
+  workflow_dispatch:
+    inputs:
+      llvm_branch:
+        description: 'LLVM branch to build'
+        required: false
+        default: 'main'
+        type: string
+      release_tag:
+        description: 'Release tag (e.g., v1.1.0-linux-lld)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-llvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+
+    steps:
+    - name: Checkout LLVM
+      uses: actions/checkout@v4
+      with:
+        repository: xfawa543/xfawa-llvm-project
+        ref: ${{ github.event.inputs.llvm_branch || 'main' }}
+        path: llvm-src
+        fetch-depth: 1
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential cmake ninja-build
+
+    - name: Configure LLVM (with lld project)
+      run: |
+        mkdir -p llvm-build
+        cd llvm-build
+        cmake ../llvm-src/llvm \
+          -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=../install \
+          -DLLVM_TARGETS_TO_BUILD="X86" \
+          -DLLVM_ENABLE_PROJECTS="lld" \
+          -DBUILD_SHARED_LIBS=OFF \
+          -DLLVM_BUILD_LLVM_DYLIB=OFF \
+          -DLLVM_LINK_LLVM_DYLIB=OFF \
+          -DLLVM_ENABLE_ASSERTIONS=OFF \
+          -DLLVM_INCLUDE_TESTS=OFF \
+          -DLLVM_INCLUDE_DOCS=OFF \
+          -DLLVM_INCLUDE_BENCHMARKS=OFF \
+          -DLLVM_ENABLE_ZLIB=OFF \
+          -DLLVM_ENABLE_ZSTD=OFF \
+          -DLLVM_ENABLE_TERMINFO=OFF \
+          -DLLVM_ENABLE_LIBXML2=OFF
+
+    - name: Build LLVM + lld libraries
+      run: |
+        cd llvm-build
+        ninja -j$(nproc) \
+          LLVMSupport \
+          LLVMCore \
+          LLVMX86Info \
+          LLVMX86AsmParser \
+          LLVMX86CodeGen \
+          LLVMAnalysis \
+          LLVMPasses \
+          LLVMTransformUtils \
+          LLVMScalarOpts \
+          LLVMOption \
+          LLVMLTO \
+          lldELF \
+          lldCommon
+
+    - name: Install LLVM
+      run: |
+        cd llvm-build
+        ninja install
+
+    - name: Package LLVM
+      run: |
+        cd install
+        tar -czf ../llvm-linux-x64-lld.tar.gz .
+        cd ..
+        ls -lh llvm-linux-x64-lld.tar.gz
 
     - name: Upload LLVM artifact (backup)
       uses: actions/upload-artifact@v4
@@ -5,7 +93,6 @@
         name: llvm-linux-x64-lld
         path: llvm-linux-x64-lld.tar.gz
         retention-days: 30
-
 
     - name: Create Release + Upload tar.gz (direct)
       run: |
@@ -16,7 +103,6 @@
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-
     - name: Build Summary
       run: |
         echo "## LLVM Build Complete (with lld)" >> $GITHUB_STEP_SUMMARY
@@ -25,4 +111,4 @@
         echo "- **Release**: ${{ github.event.inputs.release_tag }}" >> $GITHUB_STEP_SUMMARY
         echo "- **Projects**: llvm + lld" >> $GITHUB_STEP_SUMMARY
         echo "- **Size**: $(du -sh llvm-linux-x64-lld.tar.gz | cut -f1)" >> $GITHUB_STEP_SUMMARY
-        echo "- **Key libs**: libLLVMCore.a libLLVMSupport.a liblldELF.a liblldCommon.a" >> $GITHUB_STEP_SUMMARY
+        echo "- **Key libs**: liblldELF.a liblldCommon.a libLLVMOption.a libLLVMLTO.a" >> $GITHUB_STEP_SUMMARY
