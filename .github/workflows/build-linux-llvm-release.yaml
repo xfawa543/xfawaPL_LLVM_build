@@ -92,14 +92,14 @@ jobs:
         path: llvm-linux-x64-lld.tar.gz
         retention-days: 30
 
-    - name: Create Release
+    - name: Create Release + Upload tar.gz (direct)
       run: |
         gh release create "${{ github.event.inputs.release_tag }}" \
           --title "LLVM Linux x64 + lld ${{ github.event.inputs.release_tag }}" \
           --notes "Pre-built LLVM with lld ELF support for in-process linking." \
           llvm-linux-x64-lld.tar.gz
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Build Summary
       run: |
